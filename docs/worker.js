@@ -9,9 +9,9 @@ async function load(path) {
 const ready = (async () => {
   const [words, buffer] = await Promise.all([
     load("data/words.json").then((r) => r.json()),
-    load("data/vectors.bin").then((r) => r.arrayBuffer()),
+    load("data/graph.bin").then((r) => r.arrayBuffer()),
   ]);
-  return new Engine(words, new Int8Array(buffer));
+  return new Engine(words, new Uint16Array(buffer));
 })();
 
 ready.then(

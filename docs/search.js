@@ -1,143 +1,134 @@
-// Semantic search over int8 word vectors. No DOM access, so Node can test it.
+// Shortest-chain search over Linxicon's link graph. No DOM access, so Node can test it.
 
-export const DIM = 768;
-export const THRESHOLD = 0.3995; // Linxicon's own link threshold
-
-const MAX_PER_SIDE = 700; // two-word chains: neighbours considered per input
-const HUBS_PER_SIDE = 60; // three-word chains: neighbours considered per input
-const MAX_REUSE = 2; // how often one word may appear across the listed chains
+const MINIMUM_FLAG = 0x8000; // the real score is at least this value
+const POOL = 60; // partial chains kept per word; must be at least the largest K
+const MAX_REUSE = 2; // prefer lists where no word appears more often than this
 
 export class Engine {
-  constructor(words, vectors) {
-    if (vectors.length !== words.length * DIM) {
-      throw new Error("Word list and vector file do not match");
-    }
+  // graph holds, per word, the number of links to later words, then the ids of
+  // those words, then the scores.
+  constructor(words, graph) {
+    const n = words.length;
+    const links = (graph.length - n) / 2;
     this.words = words;
-    this.vectors = vectors;
     this.index = new Map(words.map((w, i) => [w, i]));
-    this.inverseLength = new Float32Array(words.length);
-    for (let i = 0; i < words.length; i++) {
-      this.inverseLength[i] = 1 / Math.sqrt(this.dot(i, i));
+
+    const start = new Uint32Array(n + 1);
+    for (let i = 0, at = n; i < n; i++) {
+      for (let end = at + graph[i]; at < end; at++) {
+        start[i + 1]++;
+        start[graph[at] + 1]++;
+      }
+    }
+    for (let i = 0; i < n; i++) start[i + 1] += start[i];
+    if (start[n] !== links * 2) throw new Error("Word list and link data do not match");
+
+    const next = start.slice();
+    this.start = start;
+    this.ids = new Uint16Array(links * 2);
+    this.scores = new Uint16Array(links * 2);
+    const add = (from, to, score) => {
+      this.ids[next[from]] = to;
+      this.scores[next[from]++] = score;
+    };
+    for (let i = 0, at = n; i < n; i++) {
+      for (let end = at + graph[i]; at < end; at++) {
+        add(i, graph[at], graph[at + links]);
+        add(graph[at], i, graph[at + links]);
+      }
     }
   }
 
-  dot(a, b) {
-    const v = this.vectors;
-    let sum = 0;
-    for (let i = a * DIM, j = b * DIM, end = i + DIM; i < end; i += 4, j += 4) {
-      sum +=
-        v[i] * v[j] +
-        v[i + 1] * v[j + 1] +
-        v[i + 2] * v[j + 2] +
-        v[i + 3] * v[j + 3];
+  // Returns { score, minimum } for a link, or null when the words don't link.
+  link(a, b) {
+    for (let e = this.start[a]; e < this.start[a + 1]; e++) {
+      if (this.ids[e] === b) return this.describe(this.scores[e]);
     }
-    return sum;
+    return null;
   }
 
-  similarity(a, b) {
-    return this.dot(a, b) * this.inverseLength[a] * this.inverseLength[b];
+  describe(raw) {
+    return { score: (raw & ~MINIMUM_FLAG) / 10000, minimum: raw >= MINIMUM_FLAG };
   }
 
-  allSimilarities(a) {
-    const out = new Float32Array(this.words.length);
-    for (let i = 0; i < out.length; i++) out[i] = this.similarity(a, i);
-    return out;
+  // Number of links from every word to the target, ignoring the direct link
+  // between the two inputs. Unreachable words get -1.
+  distances(target, source) {
+    const distance = new Int32Array(this.words.length).fill(-1);
+    distance[target] = 0;
+    const queue = [target];
+    for (const word of queue) {
+      for (let e = this.start[word]; e < this.start[word + 1]; e++) {
+        const other = this.ids[e];
+        if (distance[other] !== -1 || (word === target && other === source)) continue;
+        distance[other] = distance[word] + 1;
+        queue.push(other);
+      }
+    }
+    return distance;
   }
 
-  // Returns the direct score, the top K bridge words, and, when no bridge word
-  // links to both inputs, the top K shortest chains found.
+  // Finds the direct link, if any, and the K best of the shortest chains that
+  // use at least one extra word, ranked by average score.
   solve(wordA, wordB, k) {
     const a = this.index.get(wordA);
     const b = this.index.get(wordB);
-    const fromA = this.allSimilarities(a);
-    const fromB = this.allSimilarities(b);
+    const distance = this.distances(b, a);
+    const memo = new Map([[b, [{ word: b, total: 0, next: null }]]]);
 
-    const clues = this.ranked((i) => Math.min(fromA[i], fromB[i]), [a, b])
-      .slice(0, k)
-      .map((i) => ({ word: this.words[i], a: fromA[i], b: fromB[i] }));
-
-    const result = { direct: fromA[b], clues, chains: [] };
-    const solved = clues.length && Math.min(clues[0].a, clues[0].b) >= THRESHOLD;
-    if (result.direct >= THRESHOLD || solved) return result;
-
-    const nearA = this.neighbours(fromA, [a, b]);
-    const nearB = this.neighbours(fromB, [a, b]);
-    let chains = this.twoWordChains(nearA, nearB, fromA, fromB);
-    if (!chains.length) {
-      chains = this.threeWordChains(nearA, nearB, fromA, fromB, [a, b]);
-    }
-    result.chains = this.varied(chains, k).map(({ path }) => {
-      const full = [a, ...path, b];
-      return {
-        words: full.map((i) => this.words[i]),
-        links: full.slice(1).map((i, n) => this.similarity(full[n], i)),
-      };
-    });
-    return result;
-  }
-
-  ranked(score, exclude) {
-    const scores = new Float32Array(this.words.length);
-    for (let i = 0; i < scores.length; i++) scores[i] = score(i);
-    return Array.from(scores.keys())
-      .filter((i) => !exclude.includes(i))
-      .sort((x, y) => scores[y] - scores[x]);
-  }
-
-  neighbours(similarities, exclude) {
-    return Array.from(similarities.keys())
-      .filter((i) => similarities[i] >= THRESHOLD && !exclude.includes(i))
-      .sort((x, y) => similarities[y] - similarities[x]);
-  }
-
-  twoWordChains(nearA, nearB, fromA, fromB) {
-    const right = nearB.slice(0, MAX_PER_SIDE);
-    const chains = [];
-    for (const x of nearA.slice(0, MAX_PER_SIDE)) {
-      for (const y of right) {
-        const middle = this.similarity(x, y);
-        if (middle >= THRESHOLD) {
-          chains.push({ path: [x, y], weakest: Math.min(fromA[x], middle, fromB[y]) });
+    const bestFrom = (word) => {
+      if (memo.has(word)) return memo.get(word);
+      const options = [];
+      for (let e = this.start[word]; e < this.start[word + 1]; e++) {
+        const other = this.ids[e];
+        if (distance[other] !== distance[word] - 1) continue;
+        if (word === a && other === b) continue;
+        const score = this.scores[e] & ~MINIMUM_FLAG;
+        for (const rest of bestFrom(other)) {
+          options.push({ word, total: score + rest.total, next: rest });
         }
       }
-    }
-    return chains;
-  }
-
-  threeWordChains(nearA, nearB, fromA, fromB, exclude) {
-    const left = nearA.slice(0, HUBS_PER_SIDE);
-    const right = nearB.slice(0, HUBS_PER_SIDE);
-    const chains = [];
-    const best = (hubs, fromInput, middle) => {
-      let found = { weakest: 0 };
-      for (const hub of hubs) {
-        const weakest = Math.min(fromInput[hub], this.similarity(hub, middle));
-        if (weakest > found.weakest) found = { hub, weakest };
-      }
-      return found;
+      options.sort((x, y) => y.total - x.total);
+      // The start word keeps more, so the list can be varied.
+      const best = options.slice(0, word === a ? POOL * 50 : POOL);
+      memo.set(word, best);
+      return best;
     };
-    for (let m = 0; m < this.words.length; m++) {
-      if (exclude.includes(m)) continue;
-      const l = best(left, fromA, m);
-      if (l.weakest < THRESHOLD) continue;
-      const r = best(right, fromB, m);
-      if (r.weakest < THRESHOLD) continue;
-      if (l.hub === m || r.hub === m) continue;
-      chains.push({ path: [l.hub, m, r.hub], weakest: Math.min(l.weakest, r.weakest) });
-    }
-    return chains;
+
+    const paths = distance[a] === -1 ? [] : bestFrom(a).map((chain) => {
+      const path = [];
+      for (let step = chain; step; step = step.next) path.push(step.word);
+      return path;
+    });
+    return {
+      direct: this.link(a, b),
+      chains: this.varied(paths, k).map((path) => ({
+        words: path.map((i) => this.words[i]),
+        links: path.slice(1).map((i, n) => this.link(path[n], i)),
+      })),
+    };
   }
 
-  // Best chains first, without letting one word fill the whole list.
-  varied(chains, k) {
+  // Skips chains that repeat the same middle words, unless needed to reach K.
+  // Forms such as "pay", "pays" and "paying" count as one word.
+  varied(paths, k) {
+    const stem = (i) => this.words[i].replace(/(?:ing|ed|es|s)$/, "").replace(/y$/, "i");
     const used = new Map();
-    const picked = [];
-    for (const chain of chains.sort((x, y) => y.weakest - x.weakest)) {
-      if (chain.path.some((i) => (used.get(i) ?? 0) >= MAX_REUSE)) continue;
-      for (const i of chain.path) used.set(i, (used.get(i) ?? 0) + 1);
-      picked.push(chain);
-      if (picked.length === k) break;
+    const seen = new Set();
+    const picked = new Set();
+    for (const path of paths) {
+      if (picked.size === k) break;
+      const middle = path.slice(1, -1).map(stem);
+      const key = middle.join(" ");
+      if (seen.has(key) || middle.some((w) => (used.get(w) ?? 0) >= MAX_REUSE)) continue;
+      seen.add(key);
+      for (const w of middle) used.set(w, (used.get(w) ?? 0) + 1);
+      picked.add(path);
     }
-    return picked;
+    for (const path of paths) {
+      if (picked.size === k) break;
+      picked.add(path);
+    }
+    return paths.filter((path) => picked.has(path));
   }
 }

@@ -1,5 +1,3 @@
-import { THRESHOLD } from "./search.js";
-
 const $ = (id) => document.getElementById(id);
 const [form, submit, status, results] = ["form", "submit", "status", "results"].map($);
 const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
@@ -13,65 +11,44 @@ function element(tag, className, text) {
   return node;
 }
 
-// Floor, so a link just under the threshold never reads as if it passed.
-const format = (score) => (Math.floor(score * 1000) / 1000).toFixed(3);
+// Same rounding as the game. "+" means the game's score may be higher.
+const format = ({ score, minimum }) => `${(Math.round(score * 1000) / 10).toFixed(1)}%${minimum ? "+" : ""}`;
 
-function chainRow(words, links) {
+function chainRow({ words, links }) {
   const row = element("li", "chain");
   words.forEach((word, i) => {
     const isInput = i === 0 || i === words.length - 1;
     row.append(element("span", isInput ? "word input" : "word", word));
     if (i < links.length) {
-      const linked = links[i] >= THRESHOLD;
-      const link = element("span", linked ? "link" : "link weak");
-      link.style.setProperty("--weight", `${Math.max(1, links[i] * 9).toFixed(1)}px`);
+      const link = element("span", "link");
+      link.style.setProperty("--weight", `${(links[i].score * 8).toFixed(1)}px`);
       link.append(element("span", "score", format(links[i])));
-      link.title = linked ? "Links in the game" : "Too weak to link";
+      if (links[i].minimum) link.title = "Related word forms: the game's score may be higher";
       row.append(link);
     }
   });
   return row;
 }
 
-function section(title, note, rows) {
-  const node = element("section");
-  node.append(element("h2", "", title), element("p", "note", note));
-  const list = element("ol");
-  list.append(...rows);
-  node.append(list);
-  return node;
-}
-
-function render({ a, b, result }) {
-  const { direct, clues, chains } = result;
-  const rows = clues.map((c) => chainRow([a, c.word, b], [c.a, c.b]));
-  const passing = clues.filter((c) => Math.min(c.a, c.b) >= THRESHOLD).length;
-  const sections = [];
-
-  if (direct >= THRESHOLD) {
-    status.textContent = `“${a}” and “${b}” already link directly (${format(direct)}).`;
-  } else if (passing) {
-    status.textContent = `One word is enough. “${a}” and “${b}” score ${format(direct)} on their own.`;
-  } else if (chains.length) {
-    const count = chains[0].words.length - 2;
-    status.textContent = `No single word links both, but ${count} words can.`;
-    sections.push(section(
-      `Chains of ${count} words`,
-      "Every link passes. Chains with the strongest weakest link come first.",
-      chains.map((c) => chainRow(c.words, c.links)),
-    ));
-  } else {
-    status.textContent = "No chain of up to three words found. Try a clue below as a stepping stone.";
+function render({ a, b, result: { direct, chains } }) {
+  const linked = direct ? `“${a}” and “${b}” already link directly (${format(direct)}). ` : "";
+  if (!chains.length) {
+    status.textContent = linked || `No chain found between “${a}” and “${b}”. Try a close synonym.`;
+    return;
   }
+  const count = chains[0].words.length - 2;
+  const needed = count === 1 ? "One word" : `${count} words`;
+  status.textContent = linked || `${needed} can connect “${a}” and “${b}”.`;
 
-  sections.push(section(
-    passing ? "Linking words" : "Closest single words",
-    passing
-      ? "Ranked by the weaker of the two links. Solid lines link in the game; dashed lines don’t."
-      : "None of these link to both words, but they sit closest to the middle.",
-    rows,
-  ));
-  results.replaceChildren(...sections);
+  const section = element("section");
+  const list = element("ol");
+  list.append(...chains.map(chainRow));
+  section.append(
+    element("h2", "", count === 1 ? "Linking words" : `Chains of ${count} words`),
+    element("p", "note", "Shortest chains, with the highest average score first."),
+    list,
+  );
+  results.replaceChildren(section);
 }
 
 worker.onmessage = ({ data }) => {

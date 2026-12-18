@@ -7,7 +7,6 @@
   --rule: light-dark(#c9d4d8, #34454c);
   --link: light-dark(#0b7a75, #4cc4b8);
   --on-link: light-dark(#ffffff, #0d1a1c);
-  --weak: light-dark(#a44a0c, #f0a068);
 }
 
 * { box-sizing: border-box; }
@@ -90,8 +89,6 @@ ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule);
   border-top: var(--weight) solid var(--link);
 }
 
-.link.weak { border-top: 2px dashed var(--weak); }
-
 .score {
   position: absolute;
   bottom: calc(100% + var(--weight) + 1px);
@@ -104,7 +101,7 @@ ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule);
   font-variant-numeric: tabular-nums;
 }
 
-.weak .score { color: var(--weak); }
+a { color: var(--link); }
 
 footer { margin-top: 3rem; color: var(--muted); font-size: 0.875rem; }
 

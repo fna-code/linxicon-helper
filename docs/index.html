@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Linxicon helper</title>
-<meta name="description" content="Find words that link two Linxicon words, scored with the same similarity model.">
+<meta name="description" content="Find words that link two Linxicon words, using the word data behind the game.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 16h18' stroke='%230b7a75' stroke-width='5'/><circle cx='7' cy='16' r='6' fill='%230b7a75'/><circle cx='25' cy='16' r='6' fill='%230b7a75'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,7 +12,7 @@
 <main>
   <header>
     <h1>Linxicon helper</h1>
-    <p>Enter two words to find what links them. Two words link at a similarity of 0.3995 or more, the same cutoff the game uses.</p>
+    <p>Enter the two words from your puzzle to find the shortest chains between them. Each link needs a score of about 40%, as in the game.</p>
   </header>
 
   <form id="form" autocomplete="off">
@@ -33,10 +33,10 @@
     <button id="submit" disabled>Loading words…</button>
   </form>
 
-  <p id="status" role="status">Downloading the word data (about 23 MB, first visit only).</p>
+  <p id="status" role="status">Downloading the word data (under 5 MB).</p>
   <div id="results"></div>
 
-  <footer>Unofficial fan tool, not affiliated with Linxicon. The game may not accept every word listed here.</footer>
+  <footer>Unofficial fan tool, not affiliated with Linxicon. The game may score or reject some words differently. Word data: <a href="https://github.com/commonsense/conceptnet-numberbatch">ConceptNet Numberbatch</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>) and <a href="https://wordnet.princeton.edu/">WordNet</a>.</footer>
 </main>
 <script type="module" src="app.js"></script>
 </body>

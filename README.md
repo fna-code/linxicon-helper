@@ -1,46 +1,50 @@
 # Linxicon helper
 
 Stuck on a [Linxicon](https://linxicon.com/) puzzle? Enter the two words and this
-tool suggests words that connect them.
+tool finds short chains of words that connect them.
 
 **[Open the helper](https://fna-code.github.io/linxicon-helper/)**
 
 ## What is Linxicon?
 
-Linxicon is a daily word game. You get two unrelated words and build a chain of
-words between them. Two words link only if their meanings are close enough.
+Linxicon is a daily word game. You get two unrelated words and add words between
+them until they connect. Two words link only if their meanings are close enough.
 
 ## What the helper does
 
-- **Finds linking words.** It lists the words that best connect both of yours.
-  For `river` and `money`, it suggests `water`.
-- **Finds chains.** If no single word connects them, it looks for chains of two
-  or three words. For `volcano` and `violin`, one answer is `balloon`, then `kite`.
-- **Shows every score.** Solid lines are links that should work in the game.
-  Dashed lines are too weak.
+- **Finds the shortest chains** it can between your two words, using a list of
+  30,000 common words.
+- **Ranks them by average score**, because the game rewards fewer words and
+  stronger links.
+- **Shows the score of every link**, so you can see which ones are safest.
 
 You can show 5, 10, 20 or 50 results. Searches run in your browser, so the words
-you enter aren't sent anywhere. The first visit downloads about 23 MB of word data.
+you enter aren't sent anywhere.
 
 ## How it works
 
-Each of the 30,000 words in the list is stored as a set of numbers that represents
-its meaning, called an embedding. The closer two embeddings are, the higher the
-similarity score.
+Linxicon's FAQ says a link's score is the strongest of three signals:
 
-The embeddings come from the `all-mpnet-base-v2` language model, which reproduces
-all 21 scores in the demo on Linxicon's homepage. Words link at 0.3995 or more, the
-cutoff in the game's public page code.
+| Signal | In this helper |
+|---|---|
+| Word vectors from ConceptNet Numberbatch | Yes |
+| WordNet dictionary relationships, some with fixed scores | Partly: synonyms, direct "type of" pairs and related word forms |
+| Shared WordNet topics, if the vectors are also similar | No, the formula isn't published |
 
-A linking word is only as good as its weaker side, so results are ranked by the
-lower of their two scores. Chains are ranked by their weakest link.
+Two words link at 39.95% or more. The helper works out every link in advance, so
+the page only has to search for the shortest path.
+
+Checked against 65 word pairs from one finished game, the formula matched 64 scores
+exactly. The other pair appears to come from the topic signal. The fixed scores (100%
+for synonyms, 60% for "type of" pairs) were read from that same game.
 
 ## Limits
 
+- Some real links are missing, so a shorter chain may exist.
+- A `+` after a score means the link comes from related word forms. The game's exact
+  score for those is unknown and may be higher.
 - The game may reject some suggestions, because its word list isn't public.
-- Scores within about 0.003 of the cutoff may go the other way in the game.
-- Names, two-letter words and rare words aren't in the list.
-- Three-word chains come from a quicker, partial search, so a better one may exist.
+- The game can drop weaker links from a crowded board. The helper ignores this.
 
 ## For developers
 
@@ -58,7 +62,7 @@ Run the tests (requires Node.js):
 npm test
 ```
 
-Rebuild the word data (Windows commands; downloads the language model, about 420 MB):
+Rebuild the word data (Windows commands; downloads about 325 MB of word vectors):
 
 ```
 python -m venv .venv
@@ -66,12 +70,12 @@ python -m venv .venv
 .venv\Scripts\python scripts/build_data.py
 ```
 
-| Script | Purpose |
-|---|---|
-| `scripts/build_data.py` | Builds the word list and embeddings in `docs/data/` |
-| `scripts/check_data.py` | Measures compression accuracy and typical chain length |
-| `scripts/identify_model.py` | Compares language models with the game's scores |
+## Credits
 
----
+- [ConceptNet Numberbatch](https://github.com/commonsense/conceptnet-numberbatch) by
+  Luminoso Technologies, licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The link scores in
+  `docs/data/graph.bin` are derived from it and shared under the same license.
+- [WordNet](https://wordnet.princeton.edu/) by Princeton University.
 
 This is an unofficial fan project, not affiliated with Linxicon or its developer.
