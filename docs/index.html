@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linxicon helper</title>
+<meta name="description" content="Find words that link two Linxicon words, scored with the same similarity model.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 16h18' stroke='%230b7a75' stroke-width='5'/><circle cx='7' cy='16' r='6' fill='%230b7a75'/><circle cx='25' cy='16' r='6' fill='%230b7a75'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Linxicon helper</h1>
+    <p>Enter two words to find what links them. Two words link at a similarity of 0.3995 or more, the same cutoff the game uses.</p>
+  </header>
+
+  <form id="form" autocomplete="off">
+    <label>First word
+      <input id="a" required autocapitalize="none" spellcheck="false" placeholder="mail">
+    </label>
+    <label>Second word
+      <input id="b" required autocapitalize="none" spellcheck="false" placeholder="lexicon">
+    </label>
+    <label class="count">Show
+      <select id="k">
+        <option>5</option>
+        <option selected>10</option>
+        <option>20</option>
+        <option>50</option>
+      </select>
+    </label>
+    <button id="submit" disabled>Loading words…</button>
+  </form>
+
+  <p id="status" role="status">Downloading the word data (about 23 MB, first visit only).</p>
+  <div id="results"></div>
+
+  <footer>Unofficial fan tool, not affiliated with Linxicon. The game may not accept every word listed here.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
